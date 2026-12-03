@@ -1,0 +1,10 @@
+Django>=5.2,<5.3
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.3
+django-cors-headers>=4.4
+python-decouple>=3.8
+requests>=2.32
+# MySQL driver: pure-Python, installs on Windows without a compiler.
+PyMySQL>=1.1
+cryptography>=43
+# Optional faster driver (needs a C compiler on some systems): pip install mysqlclient

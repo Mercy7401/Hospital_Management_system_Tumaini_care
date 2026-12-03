@@ -1,0 +1,19 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+staticfiles/
+
+# Node
+node_modules/
+hms-frontend/dist/
+
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+!.env.production
+
+# Editor and system files
+.vscode/
+.DS_Store
