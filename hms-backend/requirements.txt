@@ -8,3 +8,6 @@ requests>=2.32
 PyMySQL>=1.1
 cryptography>=43
 # Optional faster driver (needs a C compiler on some systems): pip install mysqlclient
+gunicorn>=22
+whitenoise>=6.7
+#django production requirements
