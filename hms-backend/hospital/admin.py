@@ -1,4 +1,4 @@
-from django.contrib import admin
+﻿from django.contrib import admin
 
 from .models import (Appointment, Department, Doctor, MedicalRecord, Medicine, Patient, Prescription,
                      PrescriptionItem)
@@ -59,3 +59,4 @@ class PrescriptionAdmin(admin.ModelAdmin):
     search_fields = ("code", "patient__name")
     autocomplete_fields = ("patient", "doctor")
     inlines = [ItemInline]
+

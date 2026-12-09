@@ -24,8 +24,13 @@ const PATHS = {
   medicines: "medicines",
   invoices: "billing/invoices",
   payments: "billing/payments",
+  wards: "wards",
+  beds: "beds",
+  admissions: "admissions",
+  wardStaff: "ward-staff",
 };
-const CODE_PREFIX = { patients: "PAT", appointments: "APT", records: "REC", prescriptions: "RX", invoices: "INV" };
+
+const CODE_PREFIX = { patients: "PAT", appointments: "APT", records: "REC", prescriptions: "RX", invoices: "INV", admissions: "ADM" };
 
 const store = {};
 const table = (res) => (store[res] ??= structuredClone(db[res]));
@@ -131,4 +136,13 @@ export async function paymentStatus(paymentId) {
   }
   const { data } = await http.get(`/${PATHS.payments}/${paymentId}/status/`);
   return data; // { status: pending|success|failed, receipt, message }
+}
+export async function dischargeAdmission(id) {
+  if (USE_MOCK) throw new Error("Admissions need the Django backend (demo mode is on).");
+  return (await http.post(`/${PATHS.admissions}/${id}/discharge/`)).data;
+}
+
+export async function transferAdmission(id, bed) {
+  if (USE_MOCK) throw new Error("Admissions need the Django backend (demo mode is on).");
+  return (await http.post(`/${PATHS.admissions}/${id}/transfer/`, { bed })).data;
 }

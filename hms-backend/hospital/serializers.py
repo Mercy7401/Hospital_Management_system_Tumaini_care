@@ -1,9 +1,9 @@
+﻿from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import (Appointment, Department, Doctor, MedicalRecord, Medicine, Patient, Prescription,
-                     PrescriptionItem)
+from .models import (Admission, Appointment, Bed, Department, Doctor, MedicalRecord, Medicine, Patient,
+                     Prescription, PrescriptionItem, Ward, WardStaffAssignment)
 from .utils import find_or_error
-
 
 class DepartmentSerializer(serializers.ModelSerializer):
     class Meta:
@@ -114,3 +114,110 @@ class PrescriptionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Prescription
         fields = ["id", "code", "date", "patient", "patient_code", "doctor", "diagnosis", "items", "status"]
+
+class WardSerializer(serializers.ModelSerializer):
+    total_beds = serializers.SerializerMethodField()
+    occupied_beds = serializers.SerializerMethodField()
+    available_beds = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Ward
+        fields = ["id", "name", "code", "ward_type", "floor", "status", "total_beds", "occupied_beds", "available_beds"]
+
+    # The viewset annotates counts (one query); fall back to the model properties otherwise.
+    def get_total_beds(self, obj):
+        v = getattr(obj, "n_total", None)
+        return v if v is not None else obj.total_beds
+
+    def get_occupied_beds(self, obj):
+        v = getattr(obj, "n_occupied", None)
+        return v if v is not None else obj.occupied_beds
+
+    def get_available_beds(self, obj):
+        v = getattr(obj, "n_available", None)
+        return v if v is not None else obj.available_beds
+
+
+class BedSerializer(serializers.ModelSerializer):
+    ward = serializers.SlugRelatedField(slug_field="name", queryset=Ward.objects.all())
+    ward_id = serializers.IntegerField(read_only=True)
+    label = serializers.SerializerMethodField()
+    patient = serializers.SerializerMethodField()
+    admission_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Bed
+        fields = ["id", "ward", "ward_id", "number", "bed_type", "daily_rate", "status", "label", "patient", "admission_id"]
+
+    def _open(self, obj):
+        stays = getattr(obj, "open_admissions", None)
+        if stays is None:
+            stays = list(obj.admissions.filter(discharged_at__isnull=True).select_related("patient"))
+        return stays[0] if stays else None
+
+    def get_label(self, obj):
+        return f"{obj.ward.code}-{obj.number}"
+
+    def get_patient(self, obj):
+        a = self._open(obj)
+        return a.patient.name if a else ""
+
+    def get_admission_id(self, obj):
+        a = self._open(obj)
+        return a.id if a else None
+
+    def validate(self, attrs):
+        new = attrs.get("status")
+        if new == "occupied" and (self.instance is None or self.instance.status != "occupied"):
+            raise serializers.ValidationError("A bed becomes occupied by admitting a patient to it.")
+        if new and self.instance and new != self.instance.status and self._open(self.instance):
+            raise serializers.ValidationError("This bed has a patient. Discharge or transfer them first.")
+        return attrs
+
+
+class AdmissionSerializer(serializers.ModelSerializer):
+    patient = serializers.CharField(source="patient.name", read_only=True)
+    patient_code = serializers.CharField(source="patient.code", read_only=True)
+    bed = serializers.PrimaryKeyRelatedField(queryset=Bed.objects.select_related("ward"))
+    bed_label = serializers.SerializerMethodField()
+    ward = serializers.CharField(source="bed.ward.name", read_only=True)
+    doctor = serializers.SerializerMethodField()
+    active = serializers.BooleanField(source="is_active", read_only=True)
+    days = serializers.IntegerField(source="stay_days", read_only=True)
+    charge = serializers.IntegerField(source="bed_charge", read_only=True)
+
+    class Meta:
+        model = Admission
+        fields = ["id", "code", "patient", "patient_code", "bed", "bed_label", "ward", "doctor", "reason",
+                  "admitted_at", "expected_discharge", "discharged_at", "active", "days", "charge"]
+        read_only_fields = ["code", "admitted_at", "discharged_at"]
+
+    def get_bed_label(self, obj):
+        return f"{obj.bed.ward.code}-{obj.bed.number}"
+
+    def get_doctor(self, obj):
+        return obj.doctor.name if obj.doctor else ""
+
+    def validate(self, attrs):
+        d = self.initial_data
+        lookup = {"code": d["patient_code"]} if d.get("patient_code") else {"name": d.get("patient", "")}
+        attrs["patient"] = find_or_error(Patient, "patient", **lookup)
+        if d.get("doctor"):
+            attrs["doctor"] = find_or_error(Doctor, "doctor", name=d["doctor"])
+        return attrs
+
+    def create(self, validated_data):
+        try:
+            return super().create(validated_data)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.messages)
+
+
+class WardStaffSerializer(serializers.ModelSerializer):
+    ward = serializers.CharField(source="ward.name", read_only=True)
+    staff = serializers.CharField(source="staff.email", read_only=True)
+    role_label = serializers.CharField(source="get_role_display", read_only=True)
+
+    class Meta:
+        model = WardStaffAssignment
+        fields = ["id", "ward", "staff", "role", "role_label", "shift", "start_date", "end_date"]
